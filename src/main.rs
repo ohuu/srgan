@@ -90,9 +90,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let datadir_valid = format!("{}/validation", datadir);
     let dataset_valid = SrganDataset::<MyAutodiffBackend>::new(&datadir_valid, &device)?;
     let dataloader_valid = DataLoaderBuilder::new(SrganBatcher::new())
-        .batch_size(3)
+        .batch_size(1)
         .shuffle(time)
-        .num_workers(3)
+        .num_workers(10)
         .build(dataset_valid);
 
     // Train
@@ -108,33 +108,68 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // Infer the whole validation set
     if args.perf_test {
-        let start = Instant::now();
-        for (_, batch) in dataloader_valid.iter().enumerate() {
-            for i in 0..batch.size {
-                let item = batch.from_index(i);
-                let generator = training_config
-                    .model_config
-                    .generator_config
-                    .init::<MyBackend>(&device);
+        const NUM_RUNS: usize = 10;
+        let mut durations: Vec<f64> = Vec::with_capacity(NUM_RUNS);
 
-                let gen_image = generator.forward(item.lr_data.unsqueeze().inner());
-                tensor_to_image(gen_image.squeeze(0));
+        for run_idx in 0..NUM_RUNS {
+            println!("--- Starting run {}/{} ---", run_idx + 1, NUM_RUNS);
+            let start = Instant::now();
+            for (j, batch) in dataloader_valid.iter().enumerate() {
+                for i in 0..batch.size {
+                    let item = batch.from_index(i);
+                    let generator = training_config
+                        .model_config
+                        .generator_config
+                        .init::<MyBackend>(&device);
+
+                    let gen_image = generator.forward(item.lr_data.unsqueeze().inner());
+                    tensor_to_image(gen_image.squeeze(0));
+                }
             }
+
+            let duration = start.elapsed();
+            let duration_secs = duration.as_secs_f64();
+            println!("Run {} took: {:.6} seconds", run_idx + 1, duration_secs);
+            durations.push(duration_secs);
         }
-        let duration = start.elapsed();
-        println!("Loop took: {:.6} seconds", duration.as_secs_f64());
+
+        // Calculate statistics
+        if !durations.is_empty() {
+            durations.sort_by(|a, b| a.partial_cmp(b).unwrap()); // Sort for median, fastest, slowest
+
+            let fastest = durations.first().unwrap();
+            let slowest = durations.last().unwrap();
+
+            let sum: f64 = durations.iter().sum();
+            let mean = sum / durations.len() as f64;
+
+            let median = if durations.len() % 2 == 0 {
+                let mid = durations.len() / 2;
+                (durations[mid - 1] + durations[mid]) / 2.0
+            } else {
+                durations[durations.len() / 2]
+            };
+
+            println!("\n--- Performance Statistics ({} runs) ---", NUM_RUNS);
+            println!("Fastest: {:.6} seconds", fastest);
+            println!("Slowest: {:.6} seconds", slowest);
+            println!("Mean:    {:.6} seconds", mean);
+            println!("Median:  {:.6} seconds", median);
+        } else {
+            println!("\nNo runs completed to calculate statistics.");
+        }
+    } else {
+        let recorder = NamedMpkFileRecorder::<FullPrecisionSettings>::new();
+
+        train::<MyAutodiffBackend>(
+            training_config,
+            dataloader_train.clone(),
+            dataloader_valid.clone(),
+            recorder,
+            &device,
+            args.should_continue,
+        )?;
     }
-
-    let recorder = NamedMpkFileRecorder::<FullPrecisionSettings>::new();
-
-    train::<MyAutodiffBackend>(
-        training_config,
-        dataloader_train.clone(),
-        dataloader_valid.clone(),
-        recorder,
-        &device,
-        args.should_continue,
-    )?;
 
     Ok(())
 }
