@@ -1,4 +1,5 @@
 use burn::{
+<<<<<<< Updated upstream
     config::Config,
     data::dataloader::DataLoader,
     module::Module,
@@ -18,6 +19,12 @@ use std::{
     str::FromStr,
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
+=======
+    data::{dataloader::DataLoaderBuilder, dataset::vision::MnistDataset},
+    prelude::*,
+    record::CompactRecorder,
+    tensor::{Distribution, backend::AutodiffBackend},
+>>>>>>> Stashed changes
 };
 
 use crate::{
@@ -109,12 +116,32 @@ pub struct TrainingConfig {
     pub disc_optimizer: AdamConfig,
     pub outdir: String,
 
+<<<<<<< Updated upstream
     #[config(default = 10)]
     pub epochs: usize,
     #[config(default = 1e-4)]
     pub gen_lr: f64,
     #[config(default = 1e-4)]
     pub disc_lr: f64,
+=======
+    #[config(default = 2000)]
+    pub num_epochs: usize,
+    #[config(default = 60)]
+    pub batch_size: usize,
+    #[config(default = 20)]
+    pub num_workers: usize,
+    #[config(default = 42)]
+    pub seed: u64,
+    #[config(default = 3e-4)]
+    pub lr: f64,
+
+    /// Number of training steps for discriminator before generator is trained per iteration
+    #[config(default = 20)]
+    pub num_critic: usize,
+    /// Save a sample of images every `sample_interval` epochs
+    #[config(default = 20)]
+    pub sample_interval: usize,
+>>>>>>> Stashed changes
 }
 
 pub fn save_sample<B: Backend>(
